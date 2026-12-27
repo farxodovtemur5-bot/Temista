@@ -6,9 +6,13 @@ Komment va direktga sizning uslubingizda javob beradi, qiziqqan mijozni Telegram
 
 1. Shu papkani GitHub'dagi **yopiq** (private) repozitoriyga yuklang.
 2. [railway.com](https://railway.com) da **New Project → Deploy from GitHub repo** ni tanlang.
-3. **Variables** bo'limiga `ADMIN_PASSWORD` qo'shing (panel paroli, kamida 10 belgi).
-4. Servisga **Volume** qo'shing, mount path: `/data`. Busiz har yangilanishda suhbatlar va sozlamalar o'chib ketadi.
-5. **Settings → Networking → Generate Domain** ni bosing. Shu manzil sizning panelingiz. Domen qo'shilgach servisni qayta deploy qiling.
+3. Servisga **Volume** qo'shing, mount path: `/data`. Busiz har yangilanishda suhbatlar va sozlamalar o'chib ketadi.
+4. **Settings → Networking → Generate Domain** ni bosing. Shu manzil sizning panelingiz.
+5. Manzilni **darhol** oching va parol yarating: panel birinchi kirgan odamga parol yaratishni taklif qiladi.
+
+Railway'da hech qanday o'zgaruvchi (Variables) kerak emas. Token va kalitlarning hammasi paneldan kiritiladi va bazada shifrlangan holda saqlanadi.
+
+**Parolni unutsangiz:** Variables'ga vaqtincha yangi `ADMIN_PASSWORD` qo'shing (oldin ishlatilmagan, kamida 10 belgi), shu parol bilan kiring, keyin o'zgaruvchini o'chiring.
 
 Render ham bo'ladi, lekin `/data` ga ulangan doimiy disk kerak va servis uxlab qolmaydigan tarifda turishi lozim.
 Faqat bitta nusxa (replica) ishlating.

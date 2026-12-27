@@ -51,11 +51,12 @@ async function refreshMe() { me = await api('/me'); shell(); }
 const head = (t, ...x) => h('div', { class: 'head' }, h('h1', {}, t), h('div', { class: 'row' }, x));
 const show = (...k) => $('main').replaceChildren(...k.filter(Boolean));
 
-function login() {
+async function login() {
   clearInterval(timer);
-  const p = h('input', { type: 'password', autocomplete: 'current-password', required: true, autofocus: true });
-  app.replaceChildren(h('div', { class: 'login' }, h('form', { onsubmit: async (e) => { e.preventDefault(); try { await api('/login', 'POST', { password: p.value }); app.replaceChildren(); route(); } catch (x) { toast(x.message); } } },
-    h('img', { src: '/icon.svg', alt: '' }), h('h1', {}, 'Panelga kirish'), field('Parol', p), h('button', { class: 'btn main' }, 'Kirish'))));
+  let setup = false; try { setup = (await api('/state')).setup; } catch { /* oddiy kirish */ }
+  const p = h('input', { type: 'password', autocomplete: setup ? 'new-password' : 'current-password', required: true, minLength: setup ? 10 : 0, autofocus: true });
+  app.replaceChildren(h('div', { class: 'login' }, h('form', { onsubmit: async (e) => { e.preventDefault(); try { await api(setup ? '/setup' : '/login', 'POST', { password: p.value }); app.replaceChildren(); route(); } catch (x) { toast(x.message); } } },
+    h('img', { src: '/icon.svg', alt: '' }), h('h1', {}, setup ? 'Parol yarating' : 'Panelga kirish'), field('Parol', p, setup && 'Kamida 10 belgi. Panelga keyin shu parol bilan kirasiz.'), h('button', { class: 'btn main' }, setup ? 'Boshlash' : 'Kirish'))));
 }
 
 const PAGES = {
@@ -64,6 +65,7 @@ const PAGES = {
     const line = (c, text) => h('a', { class: 'item', href: '#/inbox/' + c.id }, ava(c), h('div', { class: 'grow' }, h('div', { class: 'row' }, h('b', { class: 'clip' }, nameOf(c)), h('span', { class: 'mute small' }, ago(c.updated))), h('div', { class: 'mute small two-line' }, text)), !c.handoff && tag(c.stage));
     show(h('div', { class: 'head' }, h('h1', {}, 'Bugun'), h('div', { class: 'row mobile-row' }, h('a', { class: 'ico mobile', href: '#/connect', 'aria-label': 'Ulanishlar' }, icon('plug')), h('span', { class: 'mobile sw' }, power()))),
       h('div', { class: 'stack' },
+        me.noVolume && h('div', { class: 'note' }, 'Railway\'da Volume ulanmagan. Keyingi yangilanishda barcha sozlama va suhbatlar o\'chadi. Servisga Volume qo\'shing, mount path: /data'),
         me.expired && h('div', { class: 'note' }, h('span', { class: 'grow' }, 'Instagram ulanishi uzilgan. Bot javob bera olmayapti.'), h('a', { class: 'btn', href: '#/connect' }, 'Qayta ulash')),
         !me.expired && !me.on && h('div', { class: 'note' }, h('span', { class: 'grow' }, me.missing.length ? 'Ishga tushirish uchun qoldi: ' + me.missing.join(', ') + '.' : 'Hammasi tayyor. Botni yoqsangiz, javob berishni boshlaydi.'), me.missing.length ? h('a', { class: 'btn', href: me.missing[0].includes('kurs') || me.missing[0].includes('havola') ? '#/bot' : '#/connect' }, 'Davom etish') : h('button', { class: 'btn', onclick: act(async () => { await api('/bot', 'POST', { on: true }); await refreshMe(); route(); }) }, 'Yoqish')),
         h('section', { class: 'card stack' }, h('h2', {}, 'Oxirgi 7 kun'), h('div', { class: 'flow num' }, [[w.comments, 'kommentga javob'], [w.chats, 'direkt suhbat'], [w.ready, 'tayyor lead'], [w.telegram, 'Telegramga o\'tdi']].map(([n, t]) => h('div', {}, h('b', {}, n), h('span', { class: 'mute' }, t))))),
@@ -178,7 +180,7 @@ const PAGES = {
     const sec = (t, s, ...k) => h('section', { class: 'card stack' }, h('div', { class: 'opt' }, h('h2', {}, t), s), k);
     const pw = (ph) => h('input', { type: 'password', autocomplete: 'off', placeholder: ph });
     const save = (path, get, msg = 'Ulandi') => act(async () => { await api('/connections/' + path, 'POST', get()); toast(msg); await refreshMe(); route(); });
-    const tok = pw(c.instagram ? 'Almashtirish uchun yangi token' : 'IGAA...'), sc = pw(c.appSecret ? 'Saqlangan' : 'App secret'), key = pw(c.openrouter ? 'Saqlangan' : 'sk-or-...'), mdl = h('input', { value: c.model }), tk = pw(c.telegram ? 'Almashtirish uchun yangi token' : '123456:ABC...');
+    const tok = pw(c.instagram ? 'Almashtirish uchun yangi token' : 'IGAA...'), sc = pw(c.appSecret ? 'Saqlangan' : 'App secret'), key = pw(c.openrouter ? 'Saqlangan' : 'sk-or-...'), mdl = h('input', { value: c.model }), addr = h('input', { type: 'url', value: c.address }), p1 = pw('Joriy parol'), p2 = pw('Kamida 10 belgi'), tk = pw(c.telegram ? 'Almashtirish uchun yangi token' : '123456:ABC...');
     show(head('Ulanishlar'), h('div', { class: 'stack', style: 'max-width:680px' },
       sec('1. Instagram', st(c.instagram && c.appSecret && !c.igExpired, c.instagram && '@' + c.instagram.username, c.igExpired ? 'Token eskirgan' : 'Ulanmagan'),
         c.badSignature && h('div', { class: 'note' }, 'Meta\'dan xabar keldi, lekin app secret mos kelmadi. Instagram bo\'limidagi "Instagram app secret"ni qayta kiriting.'),
@@ -190,6 +192,8 @@ const PAGES = {
       sec('3. Telegram', st(c.telegram && c.chats.length, c.telegram && '@' + c.telegram.username, c.telegram ? 'Chat ulanmagan' : 'Ulanmagan'), h('p', { class: 'mute' }, 'Telegramda @BotFather orqali yangi bot oching va tokenini kiriting.'), field('Bot token', tk), h('div', {}, h('button', { class: 'btn main', onclick: save('telegram', () => ({ token: tk.value })) }, 'Ulash')),
         c.telegram && h('div', { class: 'sub' }, h('div', { class: 'opt wrap' }, h('div', { class: 'grow' }, h('b', {}, 'Leadlar qayerga kelsin'), h('p', { class: 'hint' }, 'O\'zingizga: tugmani bosib Start bering. Guruhga: botni guruhga qo\'shib, quyidagi buyruqni yozing.')), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://t.me/${c.telegram.username}?start=admin_${c.code}` }, 'O\'zimni ulash')), copy('Guruh uchun buyruq', '/ulash ' + c.code),
           c.chats.map((x) => h('div', { class: 'opt' }, h('span', {}, x.name), h('button', { class: 'btn danger', onclick: act(async () => { await api('/connections/chat/' + x.id, 'DELETE'); route(); }) }, 'Uzish'))), c.chats.length > 0 && h('div', {}, h('button', { class: 'btn', onclick: save('telegram-test', () => ({}), 'Yuborildi') }, 'Sinov xabari')))),
+      sec('Panel', null, field('Panel manzili', addr, 'O\'z domeningizni ulasangiz, shu yerda almashtiring. Meta\'dagi Callback URL\'ni ham yangilang.'), h('div', {}, h('button', { class: 'btn', onclick: save('address', () => ({ url: addr.value }), 'Saqlandi') }, 'Manzilni saqlash')),
+        h('div', { class: 'two' }, field('Joriy parol', p1), field('Yangi parol', p2)), h('div', {}, h('button', { class: 'btn', onclick: act(async () => { await api('/password', 'POST', { old: p1.value, password: p2.value }); toast('Parol almashtirildi'); p1.value = p2.value = ''; }) }, 'Parolni almashtirish'))),
       c.events.length > 0 && h('section', { class: 'card' }, h('details', {}, h('summary', {}, 'Texnik jurnal'), h('ol', { class: 'small mute', style: 'list-style:none;padding:0' }, c.events.map((e) => h('li', {}, `${time(e.created)}  ${e.text}`))))),
       h('div', {}, h('button', { class: 'btn danger', onclick: act(async () => { await api('/logout', 'POST', {}); login(); }) }, 'Paneldan chiqish'))));
   },

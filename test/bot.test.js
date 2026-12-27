@@ -20,11 +20,23 @@ const contact = (id = '555') => db.q('SELECT * FROM contacts WHERE igsid=?').get
 
 before(async () => {
   await new Promise((r) => mock.listen(0, r)); const M = 'http://localhost:' + mock.address().port;
-  Object.assign(process.env, { IG_BASE: M, OR_BASE: M, TG_BASE: M, FAST: '1', PORT: '0', ADMIN_PASSWORD: 'juda-maxfiy-1', PUBLIC_URL: 'https://bot.test', DATA_DIR: mkdtempSync(join(tmpdir(), 'bot-')) });
+  Object.assign(process.env, { IG_BASE: M, OR_BASE: M, TG_BASE: M, FAST: '1', PORT: '0', DATA_DIR: mkdtempSync(join(tmpdir(), 'bot-')) });
   ({ server } = await import('../server/index.js')); engine = await import('../server/engine.js'); db = await import('../server/db.js'); ai = await import('../server/ai.js');
   if (!server.listening) await new Promise((r) => server.once('listening', r));
   B = 'http://localhost:' + server.address().port;
+  assert.equal((await (await fetch(B + '/api/state')).json()).setup, true);
+  assert.equal((await fetch(B + '/api/setup', { method: 'POST', body: '{"password":"qisqa"}' })).status, 400);
+  assert.equal((await fetch(B + '/api/settings')).status, 401);
+  assert.equal((await fetch(B + '/api/setup', { method: 'POST', headers: { 'x-forwarded-proto': 'https' }, body: '{"password":"eski-parol-1"}' })).status, 200);
+  assert.equal((await fetch(B + '/api/setup', { method: 'POST', body: '{"password":"begona-parol"}' })).status, 403);
+  const c0 = (await fetch(B + '/api/login', { method: 'POST', body: '{"password":"eski-parol-1"}' })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(B + '/api/password', { method: 'POST', headers: { cookie: c0 }, body: '{"old":"xato","password":"juda-maxfiy-1"}' })).status, 400);
+  assert.equal((await fetch(B + '/api/password', { method: 'POST', headers: { cookie: c0 }, body: '{"old":"eski-parol-1","password":"juda-maxfiy-1"}' })).status, 200);
+  assert.equal((await fetch(B + '/api/me', { headers: { cookie: c0 } })).status, 401, 'eski sessiya yopiladi');
+  assert.ok(!db.kv.get('password').includes('juda-maxfiy'));
   cookie = (await fetch(B + '/api/login', { method: 'POST', body: '{"password":"juda-maxfiy-1"}' })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await api('/connections/address', 'POST', { url: 'http://x' })).status, 400);
+  assert.equal((await api('/connections/address', 'POST', { url: 'https://bot.test/' })).status, 200);
   assert.equal((await api('/bot', 'POST', { on: true })).status, 400, 'sozlanmagan bot yoqilmaydi');
   assert.equal((await api('/connections/instagram', 'POST', { token: 't', secret: 'appsecret' })).status, 200);
   state.ai.push({ ok: true }); assert.equal((await api('/connections/openrouter', 'POST', { key: 'k' })).status, 200);

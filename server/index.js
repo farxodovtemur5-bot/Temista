@@ -9,22 +9,38 @@ import * as ai from './ai.js';
 import * as tg from './telegram.js';
 import * as engine from './engine.js';
 
-const PASSWORD = process.env.ADMIN_PASSWORD || '';
-if (PASSWORD.length < 10) { console.error('ADMIN_PASSWORD kerak (kamida 10 belgi)'); process.exit(1); }
+// Parol panelda yaratiladi va bazada faqat xeshi turadi
+const pwHash = (p, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(String(p), salt, 32).toString('hex');
+const pwOk = (p, h) => !!h && same(pwHash(p, h.split(':')[0]), h);
+function setPassword(p) {
+  p = String(p || ''); if (p.length < 10) throw new Bad('Parol kamida 10 belgi bo\'lsin');
+  if (p.length > 200) throw new Bad('Parol juda uzun');
+  kv.set('password', pwHash(p));
+}
+// Eski o'rnatishlar va unutilgan parol uchun: ADMIN_PASSWORD berilsa, bir marta bazaga ko'chiriladi
+function importEnvPassword() {
+  const p = process.env.ADMIN_PASSWORD || '';
+  if (p.length < 10 || pwOk(p, kv.get('env_password'))) return;
+  setPassword(p); kv.set('env_password', pwHash(p));
+}
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '../public');
-const ENV_URL = (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN && 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN) || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
-engine.setBase(ENV_URL);
+const AUTO_URL = (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN && 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN) || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+const publicUrl = () => kv.get('public_url') || AUTO_URL;
+engine.setBase(publicUrl());
+// Railway volume ulanmagan bo'lsa, har deployda ma'lumot o'chadi
+const noVolume = () => !!process.env.RAILWAY_ENVIRONMENT_ID && !process.env.RAILWAY_VOLUME_MOUNT_PATH;
 if (!kv.get('verify_token')) kv.set('verify_token', crypto.randomBytes(16).toString('hex'));
 
 const STAGES = ['new', 'talking', 'warm', 'ready', 'telegram', 'won', 'lost', 'not_fit'];
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
-const sign = (exp) => crypto.createHmac('sha256', KEY).update(exp + PASSWORD).digest('hex');
+const sign = (exp) => crypto.createHmac('sha256', KEY).update(exp + kv.get('password', '')).digest('hex');
 const authed = (req) => {
   const t = /(?:^|; )s=(\d+)\.([0-9a-f]+)/.exec(req.headers.cookie || '');
-  return !!t && +t[1] > now() && same(t[2], sign(t[1]));
+  return !!t && !!kv.get('password') && +t[1] > now() && same(t[2], sign(t[1]));
 };
 class Bad extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
+importEnvPassword();
 
 async function raw(req, max = 2e6) {
   const b = []; let n = 0;
@@ -40,7 +56,7 @@ function connections(base) {
     instagram: ig.account(), igExpired: kv.get('ig_expired', false), appSecret: !!secret.get('ig_app_secret'), lastEvent: kv.get('ig_last_event'),
     webhook: base + '/webhook/instagram', verify: kv.get('verify_token'), verified: kv.get('ig_verified', false), badSignature: kv.get('ig_bad_sig'),
     openrouter: !!secret.get('or_key'), model: ai.model(), cost: kv.get('cost:' + new Date().toISOString().slice(0, 7), 0),
-    telegram: bot, chats: kv.get('tg_chats', []), code: kv.get('tg_code'), privacy: base + '/privacy',
+    telegram: bot, chats: kv.get('tg_chats', []), code: kv.get('tg_code'), privacy: base + '/privacy', address: base,
     course: !!(s.courseName.trim() && s.ownerName.trim()), link: s.telegramMode === 'bot' ? !!bot : !!s.telegramTarget,
   };
 }
@@ -115,6 +131,13 @@ const routes = {
     if (body.token) { await ig.connect(String(body.token).trim()); ig.syncMedia().catch((e) => log('warn', e.message)); }
     return { ok: true };
   },
+  'POST /api/connections/address': async ({ body }) => {
+    let u; try { u = new URL(String(body.url || '').trim()); } catch { throw new Bad('Manzil https://... ko\'rinishida bo\'lsin'); }
+    if (u.protocol !== 'https:') throw new Bad('Manzil https:// bilan boshlansin');
+    const old = publicUrl(); kv.set('public_url', u.origin); engine.setBase(u.origin);
+    if (u.origin !== old && secret.get('tg_token')) await tg.connect(secret.get('tg_token'), u.origin);
+    return { ok: true };
+  },
   'POST /api/connections/openrouter': async ({ body }) => {
     const key = String(body.key || '').trim() || secret.get('or_key'), mdl = String(body.model || '').trim() || ai.DEFAULT_MODEL;
     await ai.chat([{ role: 'user', content: 'Return JSON {"ok":true}' }], { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } }, { key, mdl });
@@ -155,7 +178,7 @@ setInterval(() => tries.clear(), 9e5).unref();
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x'), path = url.pathname;
-  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0], base = ENV_URL || `${proto}://${req.headers.host}`;
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0], base = publicUrl() || `${proto}://${req.headers.host}`;
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
@@ -179,16 +202,29 @@ async function handle(req, res) {
 
   if (path.startsWith('/api/')) {
     const body = req.method === 'GET' ? {} : JSON.parse((await raw(req)).toString('utf8') || '{}');
+    if (path === '/api/state') return json(res, { setup: !kv.get('password') });
+    const session = () => {
+      const exp = String(now() + 30 * 864e5);
+      if (!publicUrl() && base.startsWith('https://')) { kv.set('public_url', base); engine.setBase(base); }
+      return json(res, { ok: true }, 200, { 'Set-Cookie': `s=${exp}.${sign(exp)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${base.startsWith('https') ? '; Secure' : ''}` });
+    };
+    if (path === '/api/setup' && req.method === 'POST') {
+      if (kv.get('password')) throw new Bad('Parol allaqachon yaratilgan', 403);
+      setPassword(body.password); return session();
+    }
     if (path === '/api/login' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').at(-1).trim(), n = tries.get(ip) || 0;
       if (n >= 8) throw new Bad('Ko\'p urinish bo\'ldi. 15 daqiqadan keyin kiring.', 429);
-      if (!same(body.password || '', PASSWORD)) { tries.set(ip, n + 1); throw new Bad('Parol noto\'g\'ri', 401); }
-      const exp = String(now() + 30 * 864e5);
-      return json(res, { ok: true }, 200, { 'Set-Cookie': `s=${exp}.${sign(exp)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${base.startsWith('https') ? '; Secure' : ''}` });
+      if (!pwOk(body.password || '', kv.get('password'))) { tries.set(ip, n + 1); throw new Bad('Parol noto\'g\'ri', 401); }
+      return session();
     }
     if (!authed(req)) throw new Bad('Kirish kerak', 401);
+    if (path === '/api/password' && req.method === 'POST') {
+      if (!pwOk(body.old || '', kv.get('password'))) throw new Bad('Joriy parol noto\'g\'ri');
+      setPassword(body.password); return session();
+    }
     if (path === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 's=; Path=/; Max-Age=0' });
-    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: kv.get('ig_expired', false) });
+    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: kv.get('ig_expired', false), noVolume: noVolume() });
     if (path === '/api/leads.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="leadlar.csv"' }); return res.end(csv()); }
     for (const r of table) { const m = r.method === req.method && r.re.exec(path); if (m) return json(res, await r.fn({ id: m.groups?.id && decodeURIComponent(m.groups.id), body, url, base })); }
     throw new Bad('Topilmadi', 404);

@@ -245,14 +245,36 @@ const PAGES = {
     const sec = (t, s, ...k) => h('section', { class: 'card stack' }, h('div', { class: 'opt' }, h('h2', {}, t), s), k);
     const pw = (ph) => h('input', { type: 'password', autocomplete: 'off', placeholder: ph });
     const save = (path, get, msg = 'Ulandi') => act(async () => { await api('/connections/' + path, 'POST', get()); toast(msg); await refreshMe(); route(); });
-    const tok = pw(c.instagram ? 'Almashtirish uchun yangi token' : 'IGAA...'), sc = pw(c.appSecret ? 'Saqlangan' : 'App secret'), key = pw(c.openrouter ? 'Saqlangan' : 'sk-or-...'), mdl = h('input', { value: c.model }), amdl = h('input', { value: c.agentModel, placeholder: 'Bo\'sh bo\'lsa, tepadagi model' }), addr = h('input', { type: 'url', value: c.address }), p1 = pw('Joriy parol'), p2 = pw('Kamida 10 belgi'), tk = pw(c.telegram ? 'Almashtirish uchun yangi token' : '123456:ABC...');
+    const tok = pw(c.instagram ? 'Almashtirish uchun yangi token' : 'IGAA...'), sc = pw(c.igSecret ? 'Saqlangan' : 'App secret'), key = pw(c.openrouter ? 'Saqlangan' : 'sk-or-...'), mdl = h('input', { value: c.model }), amdl = h('input', { value: c.agentModel, placeholder: 'Bo\'sh bo\'lsa, tepadagi model' }), addr = h('input', { type: 'url', value: c.address }), p1 = pw('Joriy parol'), p2 = pw('Kamida 10 belgi'), tk = pw(c.telegram ? 'Almashtirish uchun yangi token' : '123456:ABC...');
+    let mode = c.igMode; const igBox = h('div', { class: 'stack' }), fsc = pw(c.fbSecret ? 'Saqlangan' : '32 ta belgi'), ftok = pw('EAA...');
+    const seen = () => h('span', { class: 'mute small' }, c.lastEvent ? 'Oxirgi hodisa: ' + ago(c.lastEvent) + (Date.now() - c.lastEvent > 6e4 ? ' oldin' : '') : c.verified ? 'Webhook tasdiqlangan, hodisa hali kelmadi' : 'Webhook hali tasdiqlanmagan');
+    const saveFb = (page) => act(async () => {
+      const r = await api('/connections/facebook', 'POST', { token: ftok.value, secret: fsc.value, page });
+      if (r.choose) { const d = sheet('Qaysi akkaunt?', h('div', { class: 'body', style: 'padding:8px;gap:2px' }, r.choose.map((p) => h('button', { class: 'item', onclick: (e) => { d.close(); saveFb(p.id)(e); } }, h('div', { class: 'grow' }, h('b', {}, '@' + p.username), h('div', { class: 'mute small' }, p.name)))))); return; }
+      toast('Instagram ulandi'); await refreshMe(); route();
+    });
+    const drawIg = () => igBox.replaceChildren(...(mode === 'ig' ? [
+      h('div', { class: 'two' }, field('Instagram app secret', sc), field('Access token', tok, 'IGAA bilan boshlanadi')),
+      h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: save('instagram', () => ({ secret: sc.value, token: tok.value }), 'Saqlandi') }, 'Saqlash'), seen()),
+      h('details', {}, h('summary', {}, 'Qanday ulanadi'), h('ol', {}, ['developers.facebook.com saytida yangi app oching va Instagram bilan xabar va kontentni boshqarish yo\'nalishini tanlang.', '"API setup with Instagram login" bo\'limida Instagram akkauntingizni qo\'shing va Generate token bosing. Token va Instagram app secret\'ni shu yerga kiriting.', 'O\'sha sahifadagi webhook qismiga Callback URL va Verify token\'ni qo\'ying, "comments" va "messages"ni yoqing.', 'App sozlamalariga Privacy policy URL\'ni kiriting va appni Live holatiga o\'tkazing.', 'Telefonda Instagram sozlamalaridan xabarlarga ulangan ilovalar kirishiga ruxsat bering.', 'Boshqa akkauntdan komment yozib tekshiring.'].map((x) => h('li', {}, x)))),
+    ] : [
+      h('div', { class: 'two' }, field('Facebook app secret', fsc, 'App settings → Basic'), field('User token', ftok, 'EAA bilan boshlanadi')),
+      h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: saveFb() }, 'Ulash'), seen()),
+      h('details', { open: !c.instagram }, h('summary', {}, 'Qanday ulanadi'), h('ol', {}, [
+        'Instagram akkauntingizni Facebook sahifaga ulang: Instagram → Profilni tahrirlash → Page.',
+        'Meta app → App settings → Basic sahifasidan App ID yonidagi App secret\'ni oling.',
+        'developers.facebook.com/tools/explorer ni oching. "Meta App"da o\'z appingizni, "User or Page"da User Token\'ni tanlang.',
+        'Ruxsatlarni qo\'shing: pages_show_list, pages_read_engagement, pages_manage_metadata, pages_messaging, instagram_basic, instagram_manage_comments, instagram_manage_messages.',
+        'Generate Access Token\'ni bosing, o\'z sahifangiz va Instagram akkauntingizni belgilang.',
+        'Token va app secret\'ni shu yerga darhol kiriting: u 1-2 soat ishlaydi, panel uni muddatsiziga almashtiradi.',
+        'Meta app → Webhooks bo\'limida Instagram\'ni tanlang, yuqoridagi Callback URL va Verify token\'ni qo\'ying, comments va messages\'ni yoqing.',
+      ].map((x) => h('li', {}, x)))),
+    ])); drawIg();
     show(head('Ulanishlar'), h('div', { class: 'stack', style: 'max-width:680px' },
       sec('1. Instagram', st(c.instagram && c.appSecret && !c.igExpired, c.instagram && '@' + c.instagram.username, c.igExpired ? 'Token eskirgan' : 'Ulanmagan'),
-        c.badSignature && h('div', { class: 'note' }, 'Meta\'dan xabar keldi, lekin app secret mos kelmadi. Instagram bo\'limidagi "Instagram app secret"ni qayta kiriting.'),
+        c.badSignature && h('div', { class: 'note' }, 'Meta\'dan xabar keldi, lekin app secret mos kelmadi. App secret\'ni qayta kiriting: Instagram usulida "Instagram app secret", Facebook usulida App settings → Basic dagi secret.'),
         copy('Callback URL', c.webhook), copy('Verify token', c.verify), copy('Privacy policy URL', c.privacy),
-        h('div', { class: 'two' }, field('Instagram app secret', sc), field('Access token', tok, 'IGAA bilan boshlanadi')),
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: save('instagram', () => ({ secret: sc.value, token: tok.value }), 'Saqlandi') }, 'Saqlash'), h('span', { class: 'mute small' }, c.lastEvent ? 'Oxirgi hodisa: ' + ago(c.lastEvent) + (Date.now() - c.lastEvent > 6e4 ? ' oldin' : '') : c.verified ? 'Webhook tasdiqlangan, hodisa hali kelmadi' : 'Webhook hali tasdiqlanmagan')),
-        h('details', {}, h('summary', {}, 'Qanday ulanadi'), h('ol', {}, ['developers.facebook.com saytida yangi app oching va Instagram bilan xabar va kontentni boshqarish yo\'nalishini tanlang.', '"API setup with Instagram login" bo\'limida Instagram akkauntingizni qo\'shing va Generate token bosing. Token va Instagram app secret\'ni shu yerga kiriting.', 'O\'sha sahifadagi webhook qismiga Callback URL va Verify token\'ni qo\'ying, "comments" va "messages"ni yoqing.', 'App sozlamalariga Privacy policy URL\'ni kiriting va appni Live holatiga o\'tkazing.', 'Telefonda Instagram sozlamalaridan xabarlarga ulangan ilovalar kirishiga ruxsat bering.', 'Boshqa akkauntdan komment yozib tekshiring.'].map((x) => h('li', {}, x))))),
+        h('div', {}, seg({ ig: 'Instagram token', fb: 'Facebook token' }, mode, (k) => { mode = k; drawIg(); })), igBox),
       sec('2. OpenRouter', st(c.openrouter), field('API kalit', key), h('div', { class: 'two' }, field('Bot modeli', mdl), field('Yordamchi modeli', amdl)), h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: save('openrouter', () => ({ key: key.value, model: mdl.value, agentModel: amdl.value })) }, 'Tekshirish va saqlash'), c.cost > 0 && h('span', { class: 'mute small num' }, `Bu oy: $${c.cost.toFixed(2)}`))),
       sec('3. Telegram', st(c.telegram && c.chats.length, c.telegram && '@' + c.telegram.username, c.telegram ? 'Chat ulanmagan' : 'Ulanmagan'), h('p', { class: 'mute' }, 'Telegramda @BotFather orqali yangi bot oching va tokenini kiriting.'), field('Bot token', tk), h('div', {}, h('button', { class: 'btn main', onclick: save('telegram', () => ({ token: tk.value })) }, 'Ulash')),
         c.telegram && h('div', { class: 'sub' }, h('div', { class: 'opt wrap' }, h('div', { class: 'grow' }, h('b', {}, 'Leadlar qayerga kelsin'), h('p', { class: 'hint' }, 'O\'zingizga: tugmani bosib Start bering. Guruhga: botni guruhga qo\'shib, quyidagi buyruqni yozing.')), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://t.me/${c.telegram.username}?start=admin_${c.code}` }, 'O\'zimni ulash')), copy('Guruh uchun buyruq', '/ulash ' + c.code),

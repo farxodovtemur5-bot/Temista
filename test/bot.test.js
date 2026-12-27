@@ -20,7 +20,7 @@ const contact = (id = '555') => db.q('SELECT * FROM contacts WHERE igsid=?').get
 
 before(async () => {
   await new Promise((r) => mock.listen(0, r)); const M = 'http://localhost:' + mock.address().port;
-  Object.assign(process.env, { IG_BASE: M, OR_BASE: M, TG_BASE: M, FAST: '1', PORT: '0', DATA_DIR: mkdtempSync(join(tmpdir(), 'bot-')) });
+  Object.assign(process.env, { IG_BASE: M, OR_BASE: M, TG_BASE: M, FB_BASE: M + '/fb', FAST: '1', PORT: '0', DATA_DIR: mkdtempSync(join(tmpdir(), 'bot-')) });
   ({ server } = await import('../server/index.js')); engine = await import('../server/engine.js'); db = await import('../server/db.js'); ai = await import('../server/ai.js');
   if (!server.listening) await new Promise((r) => server.once('listening', r));
   B = 'http://localhost:' + server.address().port;
@@ -188,4 +188,22 @@ test('noto\'g\'ri Instagram tokeni aniq tushuntiriladi va ishlayotganini buzmayd
   assert.match((await put('IGAAabc'))[1], /7 belgi/); assert.match((await put('boshqa'))[1], /IGAA/);
   assert.equal((await (await api('/me')).json()).expired, false); state.fail = {};
   assert.equal((await put(' IGAA\n12\u200b3 '))[0], 200); assert.equal(db.secret.get('ig_token'), 'IGAA123');
+});
+
+test('Facebook token: sahifa topiladi, shu yo\'l bilan javob ketadi', async () => {
+  const S = 'f'.repeat(32), put = async (b) => { const r = await api('/connections/facebook', 'POST', { token: 'EAAx', secret: S, ...b }); return [r.status, await r.json()]; };
+  assert.match((await put({ token: 'IGAAx' }))[1].error, /Instagram tokeni/); assert.match((await put({ secret: 'qisqa' }))[1].error, /32/);
+  assert.match((await put({ secret: 'e'.repeat(32) }))[1].error, /mos kelmadi/);
+  state.perms = ['pages_show_list']; assert.match((await put({}))[1].error, /instagram_manage_messages/);
+  state.perms = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages'];
+  state.pages = [{ id: 'p0', name: 'Bo\'sh', access_token: 'x' }]; assert.match((await put({}))[1].error, /sahifa topilmadi/);
+  const P = (id, ig, username) => ({ id, name: id, access_token: 'EAApage' + id, instagram_business_account: { id: ig, username } });
+  state.pages = [P('p1', '100', 'dilnoza'), P('p2', '200', 'boshqa')];
+  assert.equal((await put({}))[1].choose.length, 2); assert.equal((await api('/me').then((r) => r.json())).account.page, undefined);
+  assert.equal((await put({ page: 'p1' }))[1].ok, true); assert.equal(db.secret.get('ig_token'), 'EAApagep1');
+  assert.ok(calls.some((c) => c.path === '/fb/p1/subscribed_apps' || c.path === '/p1/subscribed_apps')); calls.length = 0;
+  state.ai.push(C()); const b = { changes: [{ field: 'comments', value: { id: 'fb1', text: 'Kurs?', from: { id: '555', username: 'u' }, media: { id: 'v1' } } }] };
+  assert.equal((await hook(b, S)).status, 200); await engine.drain(); assert.equal(sent().length, 1); assert.equal(replies().length, 1);
+  assert.equal((await hook(b, 'begona')).status, 403);
+  await api('/connections/instagram', 'POST', { token: 'IGAA1' }); assert.equal((await (await api('/connections')).json()).igMode, 'ig');
 });

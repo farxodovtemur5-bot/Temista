@@ -54,7 +54,7 @@ const contact = (id) => { const c = q('SELECT * FROM contacts WHERE id=?').get(+
 function connections(base) {
   const bot = kv.get('tg_bot'), s = settings();
   return {
-    instagram: ig.account(), igExpired: !!ig.account() && kv.get('ig_expired', false), appSecret: !!secret.get('ig_app_secret'), lastEvent: kv.get('ig_last_event'),
+    instagram: ig.account(), igExpired: !!ig.account() && kv.get('ig_expired', false), appSecret: !!secret.get(ig.viaFacebook() ? 'fb_app_secret' : 'ig_app_secret'), igSecret: !!secret.get('ig_app_secret'), fbSecret: !!secret.get('fb_app_secret'), igMode: kv.get('ig_mode', 'ig'), lastEvent: kv.get('ig_last_event'),
     webhook: base + '/webhook/instagram', verify: kv.get('verify_token'), verified: kv.get('ig_verified', false), badSignature: kv.get('ig_bad_sig'),
     openrouter: !!secret.get('or_key'), model: ai.model(), agentModel: kv.get('agent_model', ''), cost: kv.get('cost:' + new Date().toISOString().slice(0, 7), 0),
     telegram: bot, chats: kv.get('tg_chats', []), code: kv.get('tg_code'), privacy: base + '/privacy', address: base,
@@ -132,6 +132,11 @@ const routes = {
     if (body.secret) { secret.set('ig_app_secret', ig.cleanToken(body.secret)); kv.set('ig_bad_sig', null); }
     if (body.token) { await ig.connect(String(body.token).trim()); ig.syncMedia().catch((e) => log('warn', e.message)); }
     return { ok: true };
+  },
+  'POST /api/connections/facebook': async ({ body }) => {
+    const r = await ig.connectFacebook(body.token, body.secret, body.page);
+    if (r.ok) ig.syncMedia().catch((e) => log('warn', e.message));
+    return r;
   },
   'POST /api/connections/address': async ({ body }) => {
     let u; try { u = new URL(String(body.url || '').trim()); } catch { throw new Bad('Manzil https://... ko\'rinishida bo\'lsin'); }

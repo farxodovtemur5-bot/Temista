@@ -28,6 +28,8 @@ Paneldagi **Ulanishlar** sahifasini tartib bilan to'ldiring.
 4. Privacy policy URL'ni app sozlamasiga kiriting va appni **Live** qiling.
 5. Instagram ilovasida ulangan vositalarga xabarlarga kirish ruxsatini yoqing.
 
+**Facebook token bilan.** Instagram token ololmasangiz, panelda **Facebook token** ni tanlang. Instagram akkaunt Facebook sahifaga ulangan bo'lishi kerak. Qadamlar panelning o'zida yozilgan.
+
 Meta menyu nomlarini o'zgartirib turadi, joyi biroz boshqacha bo'lishi mumkin.
 
 > **Komment kelmasa:** Meta hujjatining bir joyida komment hodisalari uchun *Advanced Access* kerak deyilgan, boshqa joyida o'z akkauntingiz uchun *Standard Access* yetarli deyilgan. Direkt ishlab, komment kelmasa, `instagram_business_manage_comments` uchun App Review topshiring.
@@ -67,6 +69,6 @@ iPhone'da ilovadek ochish: Safari → Ulashish → Bosh ekranga qo'shish.
 ## Tekshirish
 
 ```
-npm test        # 22 ta avtomatik test
+npm test        # 23 ta avtomatik test
 npm run demo    # namuna ma'lumotli panel, parol: demo-parol-123
 ```

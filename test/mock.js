@@ -9,7 +9,7 @@ export const mock = http.createServer(async (req, res) => {
   calls.push({ path, method: req.method, body, params: Object.fromEntries(u.searchParams) });
   const send = (d, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); };
   for (const [k, f] of Object.entries(state.fail)) if (path.includes(k)) return send(f.body, f.status);
-  if (path === '/chat/completions') { await new Promise((r) => setTimeout(r, state.delay || 0)); const r = state.ai.shift(); return send({ choices: [{ message: { content: typeof r === 'string' ? r : JSON.stringify(r) } }], usage: { cost: 0.001 } }); }
+  if (path === '/chat/completions') { await new Promise((r) => setTimeout(r, state.delay || 0)); const r = state.ai.shift(); if (r?.message) return send({ choices: [r] }); return send({ choices: [{ message: { content: typeof r === 'string' ? r : JSON.stringify(r) } }], usage: { cost: 0.001 } }); }
   if (path.startsWith('/bot')) return send({ ok: true, result: path.endsWith('getMe') ? { username: 'dietabot', first_name: 'Dieta' } : {} });
   if (path === '/me') return send({ id: '1', user_id: '100', username: 'dilnoza', name: 'Dilnoza' });
   if (path === '/me/messages') return send({ recipient_id: body.recipient.id || '555', message_id: 'mid' + ++n });

@@ -30,3 +30,10 @@ say(2, [['i', 'Kursga qanday yozilaman?'], ['o', 'Telegramga o\'ting, o\'sha yer
 say(4, [['i', 'Menga alohida pishirishga vaqt yo\'q'], ['o', 'Alohida pishirish shart emas, menyu oilaviy ovqatga moslangan. Uyda necha kishisiz?']]); say(5, [['c', 'Tvorog o\'rniga nima bo\'ladi?'], ['o', 'Tuxum yoki qatiq ham bo\'laveradi. Ertalab vaqtingiz ko\'pmi yoki shoshib chiqasizmi?']]);
 for (let i = 0; i < 38; i++) q("INSERT INTO comments(id,media_id,user_id,username,text,public_reply,public_done,dm_done,status,created) VALUES(?,?,?,?,?,?,1,1,'done',?)").run('c' + i, 'v' + i % 4, 'u' + i, ['malika_01', 'zarina_s', 'oydin.b'][i % 3], ['Menyu bormi?', 'Qanday qatnashsa bo\'ladi', 'Menda ham shunday'][i % 3], 'Direktga batafsil yozdim 🌿', now() - i * 3 * H);
 await import('../server/index.js');
+const add = (r, t, d, c) => q('INSERT INTO agent_msgs(thread_id,role,text,data,card,created) VALUES(1,?,?,?,?,?)').run(r, t, d ? JSON.stringify(d) : null, c ? JSON.stringify(c) : null, now());
+q('INSERT INTO threads VALUES(1,?,?,?)').run('Bu hafta qaysi video yaxshi ishladi?', now(), now());
+add('user', 'Bu hafta qaysi video yaxshi ishladi? Qiziqib, jim qolganlarga ham yoz. Bundan keyin narxni maqsadini bilmasdan aytmasin');
+[['get_stats'], ['find_people'], ['read_chat']].forEach(([n], i) => add('tool', '{}', { id: 't' + i, name: n }));
+add('tool', '{}', { id: 't4', name: 'update_settings' }, { kind: 'change', title: 'Sozlama yangilandi', lines: [{ label: 'Qoidalar', value: 'Narxni mijozning maqsadini bilgandan keyin ayt' }], undo: { settings: { rules: '' } } });
+add('tool', '{}', { id: 't5', name: 'send_messages' }, { kind: 'send', status: 'pending', items: [{ type: 'dm', id: 4, to: 'Kamola', text: 'Kamola, oilaviy menyudan bir kunlik namuna bor: ertalab tuxumli lavash, tushga mastava. Bolalarga ham shu ketadi. Yuboraymi?' }] });
+add('assistant', '**Kechqurun shirinlik** videosi oldinda: 10 komment, 1 tayyor lead. **Nonushta** videosi ham shuncha olib keldi.\n\n- 9 ta komment olgan "Nega ozayotib yana semirasiz" hali lead bermadi\n- Son kichik, xulosa uchun yana bir hafta kerak\n\nKamolaga xabar tayyor turibdi.');

@@ -44,15 +44,29 @@ Meta menyu nomlarini o'zgartirib turadi, joyi biroz boshqacha bo'lishi mumkin.
 
 O'ng tomondagi **Sinab ko'rish** da mijoz bo'lib yozib ko'ring, keyin botni yoqing.
 
+## 4. Yordamchi
+
+Panelning birinchi sahifasi. Oddiy gap bilan buyruq bering, masalan:
+- "Bundan keyin qisqaroq yozsin, narxni maqsadini bilgandan keyin aytsin"
+- "Shirinlik haqidagi videoda faqat menyu deb yozganlarga javob bersin"
+- "Malikaga yoz, dushanbada boshlaymiz"
+- "Bu oy qaysi video ko'proq lead olib keldi?"
+
+O'zgarishlarni **Qaytarish** tugmasi bilan bekor qilasiz. Xabarlarni yuborishdan oldin ko'rib, tahrirlaysiz. Buni **Bot → Suhbat** bo'limida o'chirib qo'yish mumkin.
+Yordamchi token va parollarni ko'rmaydi va mijozlarni o'chira olmaydi.
+
+iPhone'da ilovadek ochish: Safari → Ulashish → Bosh ekranga qo'shish.
+
 ## Instagram qoidalari
 
 - Kommentdan keyin direktga **bitta** xabar yuboriladi. Davomi mijoz javob yozgach.
-- Bot mijozning oxirgi xabaridan keyin **24 soat** ichida yoza oladi.
+- Bot mijozning oxirgi xabaridan keyin **24 soat** ichida yoza oladi. 7 kungacha faqat siz tasdiqlagan xabar ketadi, buning uchun Meta'da *Human Agent* ruxsati kerak bo'lishi mumkin.
+- Hech qachon yozmagan odamga birinchi bo'lib yozib bo'lmaydi.
 - Meta mijoz odam bilan gaplasha olishini talab qiladi. Bot bunday suhbatni sizga uzatadi va o'zi jim turadi.
 
 ## Tekshirish
 
 ```
-npm test        # 15 ta avtomatik test
+npm test        # 21 ta avtomatik test
 npm run demo    # namuna ma'lumotli panel, parol: demo-parol-123
 ```

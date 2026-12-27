@@ -8,6 +8,7 @@ import * as ig from './instagram.js';
 import * as ai from './ai.js';
 import * as tg from './telegram.js';
 import * as engine from './engine.js';
+import * as agent from './agent.js';
 
 // Parol panelda yaratiladi va bazada faqat xeshi turadi
 const pwHash = (p, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(String(p), salt, 32).toString('hex');
@@ -55,11 +56,12 @@ function connections(base) {
   return {
     instagram: ig.account(), igExpired: kv.get('ig_expired', false), appSecret: !!secret.get('ig_app_secret'), lastEvent: kv.get('ig_last_event'),
     webhook: base + '/webhook/instagram', verify: kv.get('verify_token'), verified: kv.get('ig_verified', false), badSignature: kv.get('ig_bad_sig'),
-    openrouter: !!secret.get('or_key'), model: ai.model(), cost: kv.get('cost:' + new Date().toISOString().slice(0, 7), 0),
+    openrouter: !!secret.get('or_key'), model: ai.model(), agentModel: kv.get('agent_model', ''), cost: kv.get('cost:' + new Date().toISOString().slice(0, 7), 0),
     telegram: bot, chats: kv.get('tg_chats', []), code: kv.get('tg_code'), privacy: base + '/privacy', address: base,
     course: !!(s.courseName.trim() && s.ownerName.trim()), link: s.telegramMode === 'bot' ? !!bot : !!s.telegramTarget,
   };
 }
+agent.setStatus(() => { const c = connections(publicUrl()); return { bot_on: engine.botOn(), missing: missing(c), instagram: c.instagram?.username || null, token_expired: c.igExpired, telegram_bot: c.telegram?.username || null, lead_chats: c.chats.map((x) => x.name), model: c.model, ai_cost_this_month_usd: +c.cost.toFixed(3) }; });
 const missing = (c) => [!c.instagram && 'Instagram', !c.appSecret && 'App secret', !c.openrouter && 'OpenRouter', !c.course && 'ismingiz va kurs ma\'lumoti', !c.link && 'Telegram havolasi'].filter(Boolean);
 
 const routes = {
@@ -141,7 +143,7 @@ const routes = {
   'POST /api/connections/openrouter': async ({ body }) => {
     const key = String(body.key || '').trim() || secret.get('or_key'), mdl = String(body.model || '').trim() || ai.DEFAULT_MODEL;
     await ai.chat([{ role: 'user', content: 'Return JSON {"ok":true}' }], { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } }, { key, mdl });
-    secret.set('or_key', key); kv.set('model', mdl); return { ok: true };
+    secret.set('or_key', key); kv.set('model', mdl); kv.set('agent_model', String(body.agentModel || '').trim()); return { ok: true };
   },
   'POST /api/connections/telegram': async ({ body, base }) => {
     if (!base.startsWith('https://')) throw new Bad('Telegram faqat https manzil bilan ishlaydi. Avval serverga joylang.');
@@ -149,6 +151,12 @@ const routes = {
   },
   'POST /api/connections/telegram-test': async () => { if (!kv.get('tg_chats', []).length) throw new Bad('Avval chatni ulang'); await tg.notify('Sinov xabari ✅ Leadlar shu yerga keladi.'); return { ok: true }; },
   'DELETE /api/connections/chat/:id': ({ id }) => { kv.set('tg_chats', kv.get('tg_chats', []).filter((c) => String(c.id) !== id)); return { ok: true }; },
+  'GET /api/threads': () => q('SELECT * FROM threads ORDER BY updated DESC LIMIT 100').all(),
+  'POST /api/threads': ({ body }) => agent.ask(body.id, body.text),
+  'GET /api/threads/:id': ({ id }) => agent.view(+id),
+  'DELETE /api/threads/:id': ({ id }) => { agent.stop(+id); q('DELETE FROM threads WHERE id=?').run(+id); return { ok: true }; },
+  'POST /api/threads/:id/stop': ({ id }) => { agent.stop(+id); return { ok: true }; },
+  'POST /api/cards/:id': ({ id, body }) => agent.cardAction(+id, body),
   'POST /api/bot': ({ body, base }) => {
     if (body.on) { const m = missing(connections(base)); if (m.length) throw new Bad('Avval to\'ldiring: ' + m.join(', ')); }
     kv.set('bot_on', !!body.on); return { on: !!body.on };
@@ -172,7 +180,7 @@ const PRIVACY = (name) => `<!doctype html><html lang="uz"><meta charset="utf-8">
 <h2>Kimga uzatiladi</h2><p>Xabar matni javob tayyorlash uchun AI xizmatiga (OpenRouter va model provayderi), tayyor murojaat esa sahifa egasiga Telegram orqali yuboriladi. Ma'lumotlar sotilmaydi.</p>
 <h2>O'chirish</h2><p>Ma'lumotlaringizni o'chirish uchun Instagram sahifamizga direktdan "ma'lumotimni o'chiring" deb yozing.</p></main></html>`;
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
 const tries = new Map();
 setInterval(() => tries.clear(), 9e5).unref();
 
@@ -224,7 +232,7 @@ async function handle(req, res) {
       setPassword(body.password); return session();
     }
     if (path === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 's=; Path=/; Max-Age=0' });
-    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: kv.get('ig_expired', false), noVolume: noVolume() });
+    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), owner: settings().ownerName, attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: kv.get('ig_expired', false), noVolume: noVolume() });
     if (path === '/api/leads.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="leadlar.csv"' }); return res.end(csv()); }
     for (const r of table) { const m = r.method === req.method && r.re.exec(path); if (m) return json(res, await r.fn({ id: m.groups?.id && decodeURIComponent(m.groups.id), body, url, base })); }
     throw new Bad('Topilmadi', 404);

@@ -133,6 +133,36 @@ export async function sendManual(c, text) {
   await send(c, text, 'human', age > DAY);
   update('contacts', c.id, { paused_until: now() + settings().takeoverHours * HOUR, handled_in: maxIn(c.id), handoff: 0, unread: 0 });
 }
+// Yordamchi orqali yuborish. approved: egasi matnni ko'rib tasdiqlagan
+export const windowOf = (c) => { const a = now() - c.last_in; return a < DAY - 6e4 ? 'open' : a < 7 * DAY - 6e4 ? 'approval' : 'closed'; };
+export async function sendFromAgent(c, text, approved) {
+  const w = windowOf(c);
+  if (w === 'closed') throw new Error(c.last_in ? 'oxirgi marta 7 kundan oldin yozgan, Instagram ruxsat bermaydi' : 'direktda hali javob yozmagan, Instagram ikkinchi xabarga ruxsat bermaydi');
+  if (w === 'approval' && !approved) throw new Error('24 soatdan o\'tgan, tasdiqlash kerak');
+  for (const t of ai.split(text)) await send(c, t, 'agent', w === 'approval');
+  update('contacts', c.id, { handled_in: maxIn(c.id), handoff: 0, handoff_reason: '', unread: 0 });
+}
+async function openDm(c, text) {
+  outgoing.push({ id: '', text, at: now() });
+  const r = await ig.privateReply(c.id, text);
+  q('UPDATE comments SET dm_done=1, dm_text=? WHERE id=?').run(text, c.id);
+  const ct = getContact(r.recipient_id || c.user_id, { username: c.username, media: c.media_id });
+  addMsg(ct.id, 'in', 'comment', c.text, 'comment:' + c.id);
+  addMsg(ct.id, 'out', 'bot', text, r.message_id);
+  update('contacts', ct.id, { username: ct.username || c.username, source_media: c.media_id, handled_in: maxIn(ct.id), last_out: now(), updated: now() });
+}
+export async function commentFromAgent(c, text, kind) {
+  if (kind === 'comment_dm') {
+    if (c.dm_done) throw new Error('bu kommentga direkt allaqachon yuborilgan');
+    if (now() - c.created > 7 * DAY) throw new Error('komment 7 kundan eski');
+    q("UPDATE comments SET status='done' WHERE id=?").run(c.id);
+    await openDm(c, ai.split(text)[0]);
+  } else {
+    q("UPDATE comments SET status='done' WHERE id=?").run(c.id);
+    await ig.replyComment(c.id, text);
+    q('UPDATE comments SET public_done=1, public_reply=? WHERE id=?').run(text, c.id);
+  }
+}
 export function resume(c) {
   update('contacts', c.id, { paused_until: 0, handoff: 0, handoff_reason: '' });
   if (maxIn(c.id) > c.handled_in) enqueue('dm', { id: c.id }, 0, 'dm:' + c.id);
@@ -183,15 +213,7 @@ async function runComment({ id }) {
   // Direkt birinchi: ommaviy javob "direktga yozdim" deydi, shu rost bo'lishi kerak
   let dmError = '';
   if (c.dm_text && !c.dm_done) {
-    outgoing.push({ id: '', text: c.dm_text, at: now() });
-    try {
-      const r = await ig.privateReply(id, c.dm_text);
-      q('UPDATE comments SET dm_done=1 WHERE id=?').run(id);
-      const ct = getContact(r.recipient_id || c.user_id, { username: c.username, media: c.media_id });
-      addMsg(ct.id, 'in', 'comment', c.text, 'comment:' + id);
-      addMsg(ct.id, 'out', 'bot', c.dm_text, r.message_id);
-      update('contacts', ct.id, { username: ct.username || c.username, source_media: c.media_id, handled_in: maxIn(ct.id), last_out: now(), updated: now() });
-    } catch (e) {
+    try { await openDm(c, c.dm_text); } catch (e) {
       if (e.retry) throw e;
       dmError = 'Direkt ketmadi: ' + e.message; log('warn', dmError);
     }

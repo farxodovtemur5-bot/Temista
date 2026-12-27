@@ -122,3 +122,61 @@ test('uzun matn 1000 baytdan oshmaydi va yo\'qolmaydi', () => {
   for (const t of ['Салом дўстлар '.repeat(200), 'ў'.repeat(2500)]) { const p = ai.split(t); assert.ok(p.every((x) => Buffer.byteLength(x) <= 1000)); assert.equal(p.join('').replace(/\s/g, ''), t.replace(/\s/g, '')); }
   assert.ok(engine.matches('Kurs haqida', ['kurs'])); assert.ok(engine.matches('+', ['+'])); assert.ok(!engine.matches('ekskurs', ['kurs']));
 });
+
+/* ---------- yordamchi ---------- */
+const call = (name, args, id = crypto.randomUUID()) => ({ message: { content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } });
+const say = (content) => ({ message: { content } });
+async function order(text, ...ai) {
+  state.ai.push(...ai); const { id } = await (await api('/threads', 'POST', { text })).json();
+  for (let i = 0; i < 200; i++) { const v = await (await api('/threads/' + id)).json(); if (!v.running) return v; await new Promise((r) => setTimeout(r, 5)); }
+  throw new Error('tugamadi');
+}
+const person = async () => { state.ai.push(R()); await dm('Salom'); await engine.drain(); calls.length = 0; return contact(); };
+const card = (v) => v.items.find((x) => x.card);
+
+test('yordamchi: qoida qo\'shadi, bot unga amal qiladi, qaytarish ishlaydi', async () => {
+  const v = await order('Narxni darrov aytma', call('update_settings', { changes: [{ field: 'rules', mode: 'append', value: 'Narxni darrov aytma' }] }), say('Tayyor'));
+  assert.equal(v.items.at(-1).text, 'Tayyor'); assert.equal(db.settings().rules, 'Narxni darrov aytma');
+  const second = calls.filter((c) => c.path === '/chat/completions').at(-1).body.messages; assert.equal(second.at(-1).role, 'tool');
+  calls.length = 0; state.ai.push(R()); await dm('narxi?'); await engine.drain();
+  assert.match(calls.find((c) => c.path === '/chat/completions').body.messages[0].content, /Narxni darrov aytma/);
+  assert.equal((await api('/cards/' + card(v).id, 'POST', { action: 'undo' })).status, 200); assert.equal(db.settings().rules, '');
+  assert.equal((await api('/cards/' + card(v).id, 'POST', { action: 'undo' })).status, 400);
+});
+test('yordamchi: video qoidasi faqat o\'sha videoga', async () => {
+  db.q("INSERT OR IGNORE INTO media(id,caption,ts) VALUES('v1','A',1),('v2','B',2)").run();
+  await order('v1', call('update_video_rules', { target: 'ids', ids: ['v1'], changes: { about: 'Menyu haqida', dm: false } }), say('ok'));
+  assert.equal(db.ruleFor('v1').about, 'Menyu haqida'); assert.equal(db.ruleFor('v1').dm, false); assert.equal(db.ruleFor('v2').dm, true);
+  const v = await order('hammasi', call('update_video_rules', { target: 'all', changes: { publicReply: false } }), say('ok'));
+  assert.ok(!db.ruleFor('v1').publicReply && !db.ruleFor('v2').publicReply); assert.equal(db.ruleFor('v1').about, 'Menyu haqida');
+  await api('/cards/' + card(v).id, 'POST', { action: 'undo' }); assert.ok(db.ruleFor('v1').publicReply && db.ruleFor('v2').publicReply);
+});
+test('yordamchi: xabar tasdiqdan keyin, tahrirlangan matn bilan bir marta ketadi', async () => {
+  const c = await person(), v = await order('yoz', call('send_messages', { messages: [{ contact_id: c.id, text: 'Qalaysiz' }] }), say('Tayyor turibdi'));
+  assert.equal(sent().length, 0); const k = card(v); assert.equal(k.card.status, 'pending');
+  const rs = await Promise.all([1, 2].map(() => api('/cards/' + k.id, 'POST', { action: 'send', texts: ['Ishlar qalay?'] })));
+  assert.deepEqual(rs.map((r) => r.status).sort(), [200, 400]); assert.deepEqual(sent().map((s) => s.body.message.text), ['Ishlar qalay?']);
+  assert.equal(contact().paused_until, 0);
+});
+test('yordamchi: tasdiqsiz rejim faqat 24 soat ichida, 7 kundan keyin umuman yubormaydi', async () => {
+  await api('/settings', 'PUT', { agentConfirm: false }); const c = await person(), go = () => order('yoz', call('send_messages', { messages: [{ contact_id: c.id, text: 'Salom' }] }), say('ok'));
+  assert.equal(card(await go()).card.status, 'sent'); assert.equal(sent().length, 1);
+  db.update('contacts', c.id, { last_in: Date.now() - 3 * 864e5 }); const v = await go(); assert.equal(card(v).card.status, 'pending'); assert.equal(sent().length, 1);
+  await api('/cards/' + card(v).id, 'POST', { action: 'send' }); assert.equal(sent().at(-1).body.tag, 'HUMAN_AGENT');
+  db.update('contacts', c.id, { last_in: Date.now() - 9 * 864e5 }); assert.equal(card(await go()), undefined); assert.equal(sent().length, 2);
+  await api('/settings', 'PUT', { agentConfirm: true });
+});
+test('yordamchi: kommentga javob, statistika, noto\'g\'ri asbob va shaxsiy izoh', async () => {
+  await api('/bot', 'POST', { on: false }); await comment('Menyu bormi', 'q1'); await api('/bot', 'POST', { on: true });
+  const v = await order('javob ber', call('answer_comments', { answers: [{ comment_id: 'q1', kind: 'public', text: 'Bor' }, { comment_id: 'q1', kind: 'direct', text: 'Nechta odamga kerak?' }] }), say('ok'));
+  assert.equal(card(v).card.items.length, 2); await api('/cards/' + card(v).id, 'POST', { action: 'send' });
+  assert.equal(replies().length, 1); assert.deepEqual(sent()[0].body.recipient, { comment_id: 'q1' });
+  const w = await order('stat', call('get_stats', { days: 7 }), call('constructor', {}), call('get_settings', {}), say('1 ta')); assert.equal(w.items.at(-1).text, '1 ta'); assert.ok(w.items.some((x) => x.error));
+  const ctx = JSON.stringify(calls.filter((c) => c.path === '/chat/completions').map((c) => c.body)); assert.ok(!ctx.includes('appsecret'));
+  await order('izoh', call('update_people', { contact_ids: [contact().id], note: 'Rasmiyroq yoz' }), say('ok')); calls.length = 0;
+  state.ai.push(R()); await dm('Salom'); await engine.drain(); assert.match(JSON.stringify(calls.find((c) => c.path === '/chat/completions').body.messages), /Rasmiyroq yoz/);
+});
+test('shablon ibora qayta yoziladi', async () => {
+  state.ai.push(R({ messages: ['Ajoyib savol! 490 ming'] }), R({ messages: ['490 ming'] })); await dm('narxi'); await engine.drain();
+  assert.deepEqual(sent().map((s) => s.body.message.text), ['490 ming']);
+});

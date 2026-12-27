@@ -36,8 +36,14 @@ CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, key TEXT UNIQUE, type TEXT, payload TEXT, run_at INTEGER,
   attempts INTEGER DEFAULT 0, status TEXT DEFAULT 'pending', rerun_at INTEGER);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, kind TEXT, text TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY, title TEXT, created INTEGER, updated INTEGER);
+CREATE TABLE IF NOT EXISTS agent_msgs(
+  id INTEGER PRIMARY KEY, thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+  role TEXT, text TEXT DEFAULT '', data TEXT, card TEXT, created INTEGER);
+CREATE INDEX IF NOT EXISTS am_thread ON agent_msgs(thread_id, id);
 UPDATE jobs SET status='pending' WHERE status='running';
 `);
+if (!db.prepare('PRAGMA table_info(contacts)').all().some((c) => c.name === 'note')) db.exec("ALTER TABLE contacts ADD COLUMN note TEXT DEFAULT ''");
 
 const cache = new Map();
 export const q = (sql) => { if (!cache.has(sql)) cache.set(sql, db.prepare(sql)); return cache.get(sql); };
@@ -79,7 +85,7 @@ export const DEFAULT_RULE = {
 export const DEFAULTS = {
   ownerName: '', role: '', tone: 'Samimiy va sodda. Mijozga "siz" deb murojaat qiladi, bosim o\'tkazmaydi.',
   examples: '', language: 'auto', emoji: 'kam',
-  courseName: '', coursePrice: '', courseFormat: '', courseFor: '', courseIncludes: '', faq: '', forbidden: '',
+  courseName: '', coursePrice: '', courseFormat: '', courseFor: '', courseIncludes: '', faq: '', forbidden: '', rules: '', agentConfirm: true,
   qualify: 'Maqsadi nima (necha kilo, qancha vaqtda)\nOldin nimalarni sinab ko\'rgan, nima xalaqit bergan\nQachon boshlamoqchi',
   telegramMode: 'bot', telegramTarget: '', telegramWelcome: 'Assalomu alaykum! Instagramdan kelganingiz uchun rahmat 🌿 Davom etish uchun quyidagi tugmani bosing.',
   waitSec: 8, takeoverHours: 12, followup: true, followupHours: 5, disclose: false,

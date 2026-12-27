@@ -180,3 +180,12 @@ test('shablon ibora qayta yoziladi', async () => {
   state.ai.push(R({ messages: ['Ajoyib savol! 490 ming'] }), R({ messages: ['490 ming'] })); await dm('narxi'); await engine.drain();
   assert.deepEqual(sent().map((s) => s.body.message.text), ['490 ming']);
 });
+
+test('noto\'g\'ri Instagram tokeni aniq tushuntiriladi va ishlayotganini buzmaydi', async () => {
+  const put = async (token) => { const r = await api('/connections/instagram', 'POST', { token }); return [r.status, (await r.json()).error || '']; };
+  assert.match((await put('EAAxyz'))[1], /Facebook/); assert.match((await put('a'.repeat(32)))[1], /app secret/); assert.equal(calls.length, 0);
+  state.fail['/me'] = { status: 400, body: { error: { code: 190, message: 'Cannot parse access token' } } };
+  assert.match((await put('IGAAabc'))[1], /7 belgi/); assert.match((await put('boshqa'))[1], /IGAA/);
+  assert.equal((await (await api('/me')).json()).expired, false); state.fail = {};
+  assert.equal((await put(' IGAA\n12\u200b3 '))[0], 200); assert.equal(db.secret.get('ig_token'), 'IGAA123');
+});

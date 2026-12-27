@@ -67,6 +67,6 @@ iPhone'da ilovadek ochish: Safari → Ulashish → Bosh ekranga qo'shish.
 ## Tekshirish
 
 ```
-npm test        # 21 ta avtomatik test
+npm test        # 22 ta avtomatik test
 npm run demo    # namuna ma'lumotli panel, parol: demo-parol-123
 ```

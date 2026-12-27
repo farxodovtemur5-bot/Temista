@@ -54,7 +54,7 @@ const contact = (id) => { const c = q('SELECT * FROM contacts WHERE id=?').get(+
 function connections(base) {
   const bot = kv.get('tg_bot'), s = settings();
   return {
-    instagram: ig.account(), igExpired: kv.get('ig_expired', false), appSecret: !!secret.get('ig_app_secret'), lastEvent: kv.get('ig_last_event'),
+    instagram: ig.account(), igExpired: !!ig.account() && kv.get('ig_expired', false), appSecret: !!secret.get('ig_app_secret'), lastEvent: kv.get('ig_last_event'),
     webhook: base + '/webhook/instagram', verify: kv.get('verify_token'), verified: kv.get('ig_verified', false), badSignature: kv.get('ig_bad_sig'),
     openrouter: !!secret.get('or_key'), model: ai.model(), agentModel: kv.get('agent_model', ''), cost: kv.get('cost:' + new Date().toISOString().slice(0, 7), 0),
     telegram: bot, chats: kv.get('tg_chats', []), code: kv.get('tg_code'), privacy: base + '/privacy', address: base,
@@ -129,7 +129,7 @@ const routes = {
   },
   'GET /api/connections': ({ base }) => ({ ...connections(base), events: q('SELECT * FROM events ORDER BY id DESC LIMIT 12').all() }),
   'POST /api/connections/instagram': async ({ body }) => {
-    if (body.secret) { secret.set('ig_app_secret', String(body.secret).trim()); kv.set('ig_bad_sig', null); }
+    if (body.secret) { secret.set('ig_app_secret', ig.cleanToken(body.secret)); kv.set('ig_bad_sig', null); }
     if (body.token) { await ig.connect(String(body.token).trim()); ig.syncMedia().catch((e) => log('warn', e.message)); }
     return { ok: true };
   },
@@ -232,7 +232,7 @@ async function handle(req, res) {
       setPassword(body.password); return session();
     }
     if (path === '/api/logout') return json(res, {}, 200, { 'Set-Cookie': 's=; Path=/; Max-Age=0' });
-    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), owner: settings().ownerName, attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: kv.get('ig_expired', false), noVolume: noVolume() });
+    if (path === '/api/me') return json(res, { on: engine.botOn(), account: ig.account(), owner: settings().ownerName, attention: q('SELECT COUNT(*) n FROM contacts WHERE handoff=1').get().n, missing: missing(connections(base)), expired: !!ig.account() && kv.get('ig_expired', false), noVolume: noVolume() });
     if (path === '/api/leads.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="leadlar.csv"' }); return res.end(csv()); }
     for (const r of table) { const m = r.method === req.method && r.re.exec(path); if (m) return json(res, await r.fn({ id: m.groups?.id && decodeURIComponent(m.groups.id), body, url, base })); }
     throw new Bad('Topilmadi', 404);

@@ -24,7 +24,7 @@ async function call(path, { method = 'GET', body, params = {}, token = secret.ge
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) {
     const e = j.error || {};
-    if (e.code === 190) kv.set('ig_expired', true);
+    if (e.code === 190 && token === secret.get('ig_token')) kv.set('ig_expired', true);
     throw new ApiError(e.message || `Instagram xatosi ${r.status}`, {
       status: r.status, code: e.code, retry: r.status === 429 || [4, 17, 32, 613].includes(e.code) || (e.is_transient === true),
     });
@@ -38,8 +38,19 @@ export const isSelf = (id, username) => {
   return (id && [a.id, a.user_id].includes(String(id))) || (!!username && username === a.username);
 };
 
-export async function connect(token) {
-  const me = await call('/me', { token, params: { fields: 'id,user_id,username,name,profile_picture_url,account_type' } });
+// Telefonda nusxa olganda bo'shliq, qator va ko'rinmas belgilar qo'shilib qoladi
+export const cleanToken = (t) => String(t || '').replace(/[^\x21-\x7e]|["'`]/g, '').replace(/^Bearer/i, '');
+export async function connect(raw) {
+  const token = cleanToken(raw);
+  if (/^EAA/.test(token)) throw new ApiError('Bu Facebook tokeni (EAA...). Instagram tokeni kerak, u IGAA bilan boshlanadi: Meta app → API setup with Instagram login → Generate token.');
+  if (/^[0-9a-f]{32}$/i.test(token)) throw new ApiError('Bu token emas, app secret yoki verify tokenga o\'xshaydi. Access token IGAA bilan boshlanadi va ancha uzun.');
+  if (/^\d+\|/.test(token)) throw new ApiError('Bu app tokeni. Generate token tugmasi bergan, IGAA bilan boshlanadigan token kerak.');
+  let me;
+  try { me = await call('/me', { token, params: { fields: 'id,user_id,username,name,profile_picture_url,account_type' } }); } catch (e) {
+    if (e.code !== 190) throw e;
+    if (/^IG/.test(token)) throw new ApiError(`Instagram tokenni qabul qilmadi (${token.length} belgi keldi). To'liq nusxalanmagan yoki eskirgan bo'lishi mumkin. Meta'da yangisini yarating va Copy tugmasi bilan oling.`);
+    throw new ApiError('Bu Instagram access token emas. To\'g\'risi IGAA bilan boshlanadi: Meta app → API setup with Instagram login → Generate token.');
+  }
   const acc = { id: String(me.id), user_id: String(me.user_id || me.id), username: me.username, name: me.name, pic: me.profile_picture_url };
   await call(`/${acc.user_id}/subscribed_apps`, { method: 'POST', token, params: { subscribed_fields: 'comments,messages' } });
   secret.set('ig_token', token);

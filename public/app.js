@@ -18,7 +18,7 @@ const ICONS = {
   bot: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', send: 'M12 19V5M6 11l6-6 6 6', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
 };
 const icon = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[n]); s.append(p); return s; };
-let tt; const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3500); };
+let tt; const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), Math.max(3500, m.length * 70)); };
 async function api(path, method = 'GET', body) {
   let r; try { r = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) }); } catch { throw new Error('Internet aloqasi yo\'q'); }
   const j = await r.json().catch(() => ({}));
@@ -250,7 +250,7 @@ const PAGES = {
       sec('1. Instagram', st(c.instagram && c.appSecret && !c.igExpired, c.instagram && '@' + c.instagram.username, c.igExpired ? 'Token eskirgan' : 'Ulanmagan'),
         c.badSignature && h('div', { class: 'note' }, 'Meta\'dan xabar keldi, lekin app secret mos kelmadi. Instagram bo\'limidagi "Instagram app secret"ni qayta kiriting.'),
         copy('Callback URL', c.webhook), copy('Verify token', c.verify), copy('Privacy policy URL', c.privacy),
-        h('div', { class: 'two' }, field('Instagram app secret', sc), field('Access token', tok)),
+        h('div', { class: 'two' }, field('Instagram app secret', sc), field('Access token', tok, 'IGAA bilan boshlanadi')),
         h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: save('instagram', () => ({ secret: sc.value, token: tok.value }), 'Saqlandi') }, 'Saqlash'), h('span', { class: 'mute small' }, c.lastEvent ? 'Oxirgi hodisa: ' + ago(c.lastEvent) + (Date.now() - c.lastEvent > 6e4 ? ' oldin' : '') : c.verified ? 'Webhook tasdiqlangan, hodisa hali kelmadi' : 'Webhook hali tasdiqlanmagan')),
         h('details', {}, h('summary', {}, 'Qanday ulanadi'), h('ol', {}, ['developers.facebook.com saytida yangi app oching va Instagram bilan xabar va kontentni boshqarish yo\'nalishini tanlang.', '"API setup with Instagram login" bo\'limida Instagram akkauntingizni qo\'shing va Generate token bosing. Token va Instagram app secret\'ni shu yerga kiriting.', 'O\'sha sahifadagi webhook qismiga Callback URL va Verify token\'ni qo\'ying, "comments" va "messages"ni yoqing.', 'App sozlamalariga Privacy policy URL\'ni kiriting va appni Live holatiga o\'tkazing.', 'Telefonda Instagram sozlamalaridan xabarlarga ulangan ilovalar kirishiga ruxsat bering.', 'Boshqa akkauntdan komment yozib tekshiring.'].map((x) => h('li', {}, x))))),
       sec('2. OpenRouter', st(c.openrouter), field('API kalit', key), h('div', { class: 'two' }, field('Bot modeli', mdl), field('Yordamchi modeli', amdl)), h('div', { class: 'row wrap' }, h('button', { class: 'btn main', onclick: save('openrouter', () => ({ key: key.value, model: mdl.value, agentModel: amdl.value })) }, 'Tekshirish va saqlash'), c.cost > 0 && h('span', { class: 'mute small num' }, `Bu oy: $${c.cost.toFixed(2)}`))),
